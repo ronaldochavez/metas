@@ -86,6 +86,11 @@ dialog input:not(.f){display:block;width:100%;min-height:56px;margin:14px 0 6px;
 label{display:block;font-size:14px;color:var(--mute);margin-top:16px}
 .f{display:block;width:100%;min-height:48px;margin-top:6px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-size:16px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.f[type=date]{-webkit-appearance:none;appearance:none;text-align:left}
+.f::-webkit-date-and-time-value{text-align:left}
+.ms{padding:14px 0 6px}.ms+.ms{border-top:1px solid var(--line)}
+.ms b{font-size:22px;font-weight:600}
+.ms svg{display:block;width:100%;height:auto;margin-top:8px;overflow:visible}
 .shot{display:block;width:auto;max-width:100%;max-height:56dvh;margin:14px auto 6px;border-radius:12px}
 nav{position:fixed;inset:auto 0 0;background:#0d1117f2;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;max-width:240px;min-height:56px;display:grid;place-content:center;justify-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--mute)}
@@ -133,11 +138,11 @@ const long=k=>`${DIA[dow(k)]} ${date(k).getDate()} de ${MES[date(k).getMonth()]}
 
 /* Datos: solo en este dispositivo */
 const STORE='metas-app-v2';
-/* log: cantidades por día · days: nota, mood, sleep, kg, ex, min, skip (comodín) y b (capítulos por libro) */
+/* log: cantidades por día · days: nota, mood, sleep, kg, smm (músculo en kg), smi (índice), ex, min, skip (comodín) y b (capítulos por libro) */
 const blank=()=>({v:2,log:{},days:{},books:[],cur:null,backup:null});
 const isKey=k=>/^\d{4}-\d\d-\d\d$/.test(k);
 const isN=v=>typeof v==='number'&&isFinite(v)&&v>=0,opt=(v,f)=>v===undefined||f(v),isO=o=>!!o&&typeof o==='object'&&!Array.isArray(o),isS=v=>typeof v==='string';
-const validDay=d=>isO(d)&&opt(d.note,isS)&&opt(d.ex,isS)&&opt(d.mood,v=>v in MOOD)&&opt(d.sleep,isN)&&opt(d.kg,isN)&&opt(d.min,isN)&&opt(d.b,b=>isO(b)&&Object.values(b).every(isN));
+const validDay=d=>isO(d)&&opt(d.note,isS)&&opt(d.ex,isS)&&opt(d.mood,v=>v in MOOD)&&opt(d.sleep,isN)&&opt(d.kg,isN)&&opt(d.smm,isN)&&opt(d.smi,isN)&&opt(d.min,isN)&&opt(d.b,b=>isO(b)&&Object.values(b).every(isN));
 const validBook=b=>isO(b)&&/^[a-z0-9]+$/.test(b.id)&&isS(b.title)&&isN(b.total)&&isN(b.base)&&(b.end==null||isKey(b.end));
 /* Los campos nuevos son opcionales: las copias y datos anteriores siguen sirviendo. */
 const valid=s=>!!s&&opt(s.days,o=>isO(o)&&Object.entries(o).every(([k,d])=>isKey(k)&&validDay(d)))&&opt(s.books,b=>Array.isArray(b)&&b.every(validBook))&&s.v===2&&!!s.log&&typeof s.log==='object'&&!Array.isArray(s.log)&&(s.backup==null||isKey(s.backup))&&
@@ -251,6 +256,8 @@ function vHoy(){
   else if(now<'2027-01-01')h+=`<p class="note">${gap(now,'2027-01-01')===1?'Falta 1 día':'Faltan '+gap(now,'2027-01-01')+' días'} para 2027. Puedes practicar desde hoy.</p>`;
   const sv=rescue();
   if(sv>=2)h+=`<p class="note">Ayer quedó incompleto y tenías ${sv} días de racha. <button data-act="salvar">Usar comodín</button></p>`;
+  const lw=weighs().at(-1);
+  if(lw&&gap(lw,now)>=7)h+=`<p class="note">Tu último pesaje fue hace ${gap(lw,now)} días. <button data-act="pesar">Registrar pesaje</button></p>`;
   if(dow(now)===6&&Object.keys(S.log).length)h+='<p class="note">Hoy cierra tu semana. <button data-act="semana">Ver cómo te fue</button></p>';
   if(thisYear()>2027)h+=`<div class="chips" style="margin-bottom:-10px">${Array.from({length:thisYear()-2026},(_,i)=>thisYear()-i).map(n=>`<button data-year="${n}" class="${n===y?'on':''}">${n}</button>`).join('')}</div>`;
   h+=`<div class="chips" role="group" aria-label="Qué mostrar en el calendario">${[null,...H].map(x=>`<button data-f="${x?x.id:''}" class="${x===f?'on':''}" aria-pressed="${x===f}">${x?x.chip:'Todo'}</button>`).join('')}</div>`;
@@ -265,7 +272,7 @@ function vHoy(){
       return `<div class="hab"><div class="row"><div class="n"><b>${x.name}</b><span>${n} de ${x.week} días ${lbl}</span>${v?`<br><button class="sm" style="color:var(--l4);min-height:32px" data-act="ejercicio">${esc([info(k).ex,info(k).min&&num(info(k).min)+' min'].filter(Boolean).join(' · ')||'Agregar tipo y tiempo')}</button>`:''}</div><div class="st"><button data-tog="${x.id}" class="${v?'ok':''}" style="width:98px" aria-pressed="${!!v}" aria-label="Ejercicio hecho">${v?svg('ck'):'Marcar'}</button></div></div><div class="bar"><i class="${n>=x.week?'full':''}" style="width:${Math.min(1,n/x.week)*100}%"></i></div></div>`}
     return `<div class="hab"><div class="row"><button class="n" data-edit="${x.id}" aria-label="${x.name}: escribir cantidad"><b>${x.name}</b><span>${num(v)} de ${num(x.goal)} ${x.unit}${x.id==='leer'&&book(S.cur)?' · '+esc(book(S.cur).title):''}</span></button><div class="st"><button data-inc="${x.id}" data-n="-1" aria-label="Quitar ${num(x.step)} ${x.unit}" ${v?'':'disabled'}>${svg('minus')}</button><button data-inc="${x.id}" data-n="1" class="${ok?'ok':''}" aria-label="Sumar ${num(x.step)} ${x.unit}">${svg('plus')}</button></div></div><div class="bar"><i class="${ok?'full':''}" style="width:${frac(x,k)*100}%"></i></div></div>`}).join('');
   const i=info(k),t=[i.skip&&'Comodín',i.mood!=null&&MOOD[i.mood],i.sleep&&num(i.sleep)+' h',i.kg&&num(i.kg)+' kg',i.note].filter(Boolean).join(' · ');
-  h+=`<button class="hab row" style="width:100%;padding-right:16px;text-align:left" data-act="dia"><span><b style="font-weight:600">¿Cómo estuvo el día?</b><br><span class="mute" style="font-size:15px;overflow-wrap:anywhere">${esc(t)||'Ánimo, sueño, peso y nota'}</span></span><span class="mute" style="flex:none;width:20px">${svg('r')}</span></button>`;
+  h+=`<button class="hab row" style="width:100%;padding-right:16px;text-align:left" data-act="dia"><span><b style="font-weight:600">¿Cómo estuvo el día?</b><br><span class="mute" style="font-size:15px;overflow-wrap:anywhere">${esc(t)||'Ánimo, sueño y nota'}</span></span><span class="mute" style="flex:none;width:20px">${svg('r')}</span></button>`;
   $('#app').innerHTML=h;
   const sc=$('.scroll');
   if(graphX==null){const c=$('.g .s');sc.scrollLeft=c?c.offsetLeft-$('.g').offsetLeft-sc.clientWidth*.6:0}else sc.scrollLeft=graphX;
@@ -283,6 +290,40 @@ function clues(){
   return out;
 }
 const yearSum=(h,y)=>{let n=0;for(const k in S.log)if(k.startsWith(y+'-'))n+=S.log[k][h.id]||0;return n};
+/* Peso y músculo (InBody) */
+const BODY=[{id:'kg',name:'Peso',unit:'kg',min:20,max:400},{id:'smm',name:'Masa muscular',unit:'kg',min:5,max:150},{id:'smi',name:'Índice muscular',unit:'kg/m²',min:3,max:25}];
+const weighs=()=>Object.keys(S.days).filter(k=>BODY.some(b=>S.days[k][b.id])).sort();
+const shortD=k=>date(k).getDate()+' '+MES[date(k).getMonth()].slice(0,3)+(k.slice(0,4)===today().slice(0,4)?'':' '+k.slice(0,4));
+const sign=(a,b)=>{const d=Math.round((b-a)*100)/100;return(d>0?'+':d<0?'−':'')+num(Math.abs(d))};
+function line(ks,m){
+  const v=ks.map(k=>info(k)[m.id]),lo=Math.min(...v),hi=Math.max(...v),W=300,H=84,t=gap(ks[0],ks.at(-1)),x=k=>6+(W-12)*gap(ks[0],k)/t,y=n=>hi===lo?34:10+48*(hi-n)/(hi-lo),R=ks.length>16?2:4;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${m.name}: de ${num(v[0])} a ${num(v.at(-1))} ${m.unit}"><path d="M6 64H${W-6}" stroke="#2b323b" stroke-width="1"/><path d="${ks.map((k,i)=>(i?'L':'M')+x(k).toFixed(1)+' '+y(v[i]).toFixed(1)).join('')}" stroke="#26a641"/>${ks.map((k,i)=>`<circle cx="${x(k).toFixed(1)}" cy="${y(v[i]).toFixed(1)}" r="${i===ks.length-1?4.5:R}" fill="#39d353" stroke="#151b23" stroke-width="${R>2?2:0}"><title>${shortD(k)}: ${num(v[i])} ${m.unit}</title></circle>`).join('')}<g fill="#9aa4af" stroke="none" font-size="11"><text x="6" y="80">${shortD(ks[0])}</text><text x="${W-6}" y="80" text-anchor="end">${shortD(ks.at(-1))}</text></g></svg>`;
+}
+let allW=false;
+function bodyCard(){
+  const ks=weighs(),btn='<button class="btn alt" data-act="pesar">Registrar pesaje</button>';
+  if(!ks.length)return '<p class="mute sm" style="margin-top:6px">Pésate una vez por semana y anota aquí lo que dice tu InBody.</p>'+btn;
+  let h=BODY.map(m=>{const l=ks.filter(k=>info(k)[m.id]);if(!l.length)return'';const v=k=>info(k)[m.id],e=l.at(-1);
+    return `<div class="ms"><div class="row"><span>${m.name}</span><b>${num(v(e))} <span class="mute sm" style="font-weight:400">${m.unit}</span></b></div>${l.length>1?`<p class="mute sm">${sign(v(l.at(-2)),v(e))} desde el anterior${l.length>2?` · ${sign(v(l[0]),v(e))} en total`:''}</p>${line(l,m)}`:''}</div>`}).join('')+btn;
+  const rows=ks.slice().reverse(),show=allW?rows:rows.slice(0,4);
+  h+='<div style="margin-top:10px">'+show.map(k=>`<button class="li" data-w="${k}"><span class="mute sm">${shortD(k)}</span><span class="sm">${BODY.filter(m=>info(k)[m.id]).map(m=>num(info(k)[m.id])+' '+m.unit).join(' · ')}</span></button>`).join('')+'</div>';
+  if(rows.length>4)h+=`<button class="btn txt" data-act="pesajes">${allW?'Ver menos':'Ver los '+rows.length+' pesajes'}</button>`;
+  return h;
+}
+function weighSheet(k0){
+  const k=k0||today(),i=info(k),last=m=>{const l=weighs().filter(x=>info(x)[m.id]).at(-1);return l?num(info(l)[m.id]):{kg:'72,5',smm:'33,1',smi:'9,8'}[m.id]};
+  const inp=m=>`<input class="f" name="${m.id}" inputmode="decimal" placeholder="${last(m)}" value="${dec(i[m.id])}">`;
+  sheet(`<h2>${k0?'Editar pesaje':'Registrar pesaje'}</h2><label>Fecha<input class="f" type="date" name="date" max="${today()}" value="${k}"></label><label>Peso (kg)${inp(BODY[0])}</label><div class="two"><label>Masa muscular (kg)${inp(BODY[1])}</label><label>Índice (kg/m²)${inp(BODY[2])}</label></div>
+  <p class="mute sm">En tu hoja de InBody: masa muscular es MME o SMM, y el índice es SMI. Llena los que te aparezcan.</p><button class="btn" style="margin-top:18px">Guardar</button>${k0?'<button type="button" class="btn txt" id="delW">Eliminar pesaje</button>':''}${CLOSE}`,()=>{
+    const d=dlg.querySelector('[name=date]').value;if(!isKey(d)||d>today())return toast('Elige una fecha de hoy o antes');
+    const o={};for(const m of BODY){const v=readNum(m.id,m.min,m.max,m.name);if(v==null)return;o[m.id]=v||null}
+    if(!o.kg&&!o.smm&&!o.smi)return toast('Escribe al menos un valor');
+    if(d!==k0&&weighs().includes(d)&&!(!k0&&d===k))return toast('Ya hay un pesaje en esa fecha');
+    if(k0&&d!==k0)setDay(k0,{kg:null,smm:null,smi:null});
+    setDay(d,o);save();dlg.close();render();toast('Pesaje guardado');
+  });
+  $('#delW')?.addEventListener('click',()=>sheet('<h2>¿Eliminar este pesaje?</h2><p class="mute">No se puede deshacer.</p><button class="btn">Eliminar</button><button type="button" class="btn txt" data-act="cerrar">Cancelar</button>',()=>{setDay(k0,{kg:null,smm:null,smi:null});save();dlg.close();render()}));
+}
 function vRes(){
   const now=today(),y=thisYear(),w0=monday(now),w=week||w0,n=w===w0?dow(now)+1:7,pw=add(w,-7),cmp=pw>=monday(first()),e=add(w,6);
   const m=k=>MES[date(k).getMonth()].slice(0,3),card=(t,b)=>`<section class="card"><h2>${t}</h2>${b}</section>`;
@@ -295,10 +336,10 @@ function vRes(){
   h+=card('Tu '+y,`<div class="tot">${tot.map(t=>`<div><b>${t[0]}</b><span class="mute sm">${t[1]}</span></div>`).join('')}</div><button class="btn alt" data-act="imagen">Ver mi imagen de ${y}</button>`);
   h+=card('Logros',earned().map(a=>`<div class="li"><span class="${a.ok?'':'mute'}">${a.n}</span>${a.ok?`<span style="color:var(--l4);width:22px;height:22px">${svg('ck')}</span>`:`<span class="mute sm">${a.p}</span>`}</div>`).join(''));
   h+=card('Libros',(S.books.map(b=>`<button class="li" data-book="${b.id}"><span>${esc(b.title)}${b.id===S.cur?'<br><span class="sm" style="color:var(--l4)">Leyendo ahora</span>':''}</span><span class="mute sm">${b.end?'Terminado':'Cap. '+num(chap(b))+(b.total?' de '+num(b.total):'')}</span></button>`).join('')||'<p class="mute sm" style="margin-top:6px">Agrega el libro que lees y sus capítulos se suman solos.</p>')+'<button class="btn alt" data-act="libro">Agregar libro</button>');
-  const kg=Object.keys(S.days).filter(k=>S.days[k].kg).sort(),cl=clues();let b='';
-  if(kg.length){const l=info(kg.at(-1)).kg,d=Math.round((l-info(kg[0]).kg)*10)/10;b+=`<div class="li"><span>Peso</span><span><b>${num(l)} kg</b>${kg.length>1?`<br><span class="mute sm">${d>0?'+':d<0?'−':''}${num(Math.abs(d))} kg desde el ${date(kg[0]).getDate()} ${m(kg[0])}</span>`:''}</span></div>`}
+  h+=card('Peso y músculo',bodyCard());
+  const cl=clues();let b='';
   b+=cl.map(c=>`<p style="margin-top:10px">${c}</p>`).join('')+(cl.length?'<p class="mute sm" style="margin-top:8px">Es una pista, no una causa segura.</p>':'<p class="mute sm" style="margin-top:8px">Anota tu ánimo y sueño unas semanas y aquí verás si se relacionan con tus metas.</p>');
-  h+=card('Ánimo, sueño y peso',b);
+  h+=card('Ánimo y sueño',b);
   $('#app').innerHTML=h;
 }
 
@@ -353,9 +394,9 @@ const picked=()=>{const b=dlg.querySelector('[data-p][aria-pressed=true]');retur
 const dec=v=>v?String(v).replace('.',','):'';
 function daySheet(){
   const k=sel||today(),i=info(k),left=skipsLeft(k);
-  const store=()=>{const s=readNum('sleep',0,24,'Sueño'),w=readNum('kg',20,400,'Peso');if(s==null||w==null)return false;
-    setDay(k,{mood:picked(),sleep:s||null,kg:w||null,note:dlg.querySelector('[name=note]').value.trim()});save();return true};
-  sheet(`<h2>${cap(long(k))}</h2><label>Ánimo</label>${pick('mood',MOOD,i.mood)}<div class="two"><label>Sueño (horas)<input class="f" name="sleep" inputmode="decimal" placeholder="7,5" value="${dec(i.sleep)}"></label><label>Peso (kg)<input class="f" name="kg" inputmode="decimal" placeholder="70" value="${dec(i.kg)}"></label></div>
+  const store=()=>{const s=readNum('sleep',0,24,'Sueño');if(s==null)return false;
+    setDay(k,{mood:picked(),sleep:s||null,note:dlg.querySelector('[name=note]').value.trim()});save();return true};
+  sheet(`<h2>${cap(long(k))}</h2><label>Ánimo</label>${pick('mood',MOOD,i.mood)}<label>Sueño (horas)<input class="f" name="sleep" inputmode="decimal" placeholder="7,5" value="${dec(i.sleep)}"></label>
   <label>Nota<input class="f" name="note" maxlength="140" placeholder="Corrí 5K" value="${esc(i.note)}"></label><button class="btn" style="margin-top:20px">Guardar</button>
   ${score(k)>=1&&!i.skip?'':`<button type="button" class="btn alt" id="skip" ${i.skip||left>0?'':'disabled style="opacity:.5"'}>${i.skip?'Quitar comodín':left>0?`Usar comodín (${left===1?'queda 1':'quedan '+left} en ${MES[date(k).getMonth()]})`:'Sin comodines este mes'}</button><p class="mute sm">Un comodín protege tu racha en un día enfermo o de viaje.</p>`}${CLOSE}`,()=>{if(store()){dlg.close();render()}});
   $('#skip')?.addEventListener('click',()=>{if(store()){setDay(k,{skip:!i.skip});save();dlg.close();render();toast(i.skip?'Comodín quitado':'Racha protegida')}});
@@ -405,7 +446,7 @@ $('#file').addEventListener('change',async e=>{
 let tt;function toast(m){const t=TOAST;(dlg.open?dlg:document.body).append(t);t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
 
 /* Eventos */
-const ACT={dia:daySheet,ejercicio:exSheet,imagen:yearImage,libro:()=>bookSheet(),semana:()=>{tab='res';week=null;render();scrollTo(0,0)},salvar:()=>{const y=add(today(),-1);if(skipsLeft(y)>0){setDay(y,{skip:true});save();render();toast('Racha protegida')}},ajustes:settings,copia:backup,restaurar:()=>$('#file').click(),cerrar:()=>dlg.close(),hoy:()=>{sel=null;year=null;graphX=null;$('.scroll')?.remove();render()}};
+const ACT={pesar:()=>weighSheet(),pesajes:()=>{allW=!allW;render()},dia:daySheet,ejercicio:exSheet,imagen:yearImage,libro:()=>bookSheet(),semana:()=>{tab='res';week=null;render();scrollTo(0,0)},salvar:()=>{const y=add(today(),-1);if(skipsLeft(y)>0){setDay(y,{skip:true});save();render();toast('Racha protegida')}},ajustes:settings,copia:backup,restaurar:()=>$('#file').click(),cerrar:()=>dlg.close(),hoy:()=>{sel=null;year=null;graphX=null;$('.scroll')?.remove();render()}};
 const by=id=>H.find(h=>h.id===id);
 document.addEventListener('submit',e=>{e.preventDefault();submit?.()});
 dlg.addEventListener('close',()=>{if(!dlg.open){document.body.append(TOAST);submit=null}});
@@ -416,6 +457,7 @@ document.addEventListener('click',e=>{
   else if(d.tab){if(d.tab!==tab){tab=d.tab;week=null;render();scrollTo(0,0)}}
   else if(d.week){week=d.week===monday(today())?null:d.week;render()}
   else if(d.book)bookSheet(d.book);
+  else if(d.w)weighSheet(d.w);
   else if(d.p){const o=b.getAttribute('aria-pressed')==='true';b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b&&!o))}
   else if(d.day){if(d.day<=today()){sel=d.day===today()?null:d.day;render()}}
   else if(d.f!=null){filter=by(d.f)||null;render()}
