@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data: https://covers.openlibrary.org https://archive.org https://*.us.archive.org; connect-src 'self' https://openlibrary.org https://api.github.com; worker-src 'self'">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -78,6 +78,13 @@ dialog input:not(.f){display:block;width:100%;min-height:56px;margin:14px 0 6px;
 .li+.li{border-top:1px solid var(--line)}
 .li>:first-child{overflow-wrap:anywhere}
 .li>:last-child{flex:none;text-align:right}
+.bk{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 0;text-align:left}
+.bk+.bk{border-top:1px solid var(--line)}
+.bk>span:last-child{flex:1;overflow-wrap:anywhere}
+.cov{flex:none;width:36px;height:54px;border-radius:5px;background:#232b35;color:var(--mute);display:grid;place-items:center;overflow:hidden;position:relative}
+.cov svg{width:18px;height:18px}.cov img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bk .bar{margin:6px 0 0}
+.hab .bk{border-top:1px solid var(--line);margin-top:12px;padding:12px 6px 0 0}
 .tot{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
 .tot b{display:block;font-size:22px;font-weight:600}
 .pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -143,7 +150,7 @@ const blank=()=>({v:2,log:{},days:{},books:[],cur:null,backup:null});
 const isKey=k=>/^\d{4}-\d\d-\d\d$/.test(k);
 const isN=v=>typeof v==='number'&&isFinite(v)&&v>=0,opt=(v,f)=>v===undefined||f(v),isO=o=>!!o&&typeof o==='object'&&!Array.isArray(o),isS=v=>typeof v==='string';
 const validDay=d=>isO(d)&&opt(d.note,isS)&&opt(d.ex,isS)&&opt(d.mood,v=>v in MOOD)&&opt(d.sleep,isN)&&opt(d.kg,isN)&&opt(d.smm,isN)&&opt(d.smi,isN)&&opt(d.min,isN)&&opt(d.b,b=>isO(b)&&Object.values(b).every(isN));
-const validBook=b=>isO(b)&&/^[a-z0-9]+$/.test(b.id)&&isS(b.title)&&isN(b.total)&&isN(b.base)&&(b.end==null||isKey(b.end));
+const validBook=b=>isO(b)&&/^[a-z0-9]+$/.test(b.id)&&isS(b.title)&&isN(b.total)&&isN(b.base)&&(b.end==null||isKey(b.end))&&opt(b.author,isS)&&opt(b.cover,isN)&&opt(b.lm,isS)&&opt(b.lp,isN)&&opt(b.lc,isN);
 /* Los campos nuevos son opcionales: las copias y datos anteriores siguen sirviendo. */
 const valid=s=>!!s&&opt(s.days,o=>isO(o)&&Object.entries(o).every(([k,d])=>isKey(k)&&validDay(d)))&&opt(s.books,b=>Array.isArray(b)&&b.every(validBook))&&s.v===2&&!!s.log&&typeof s.log==='object'&&!Array.isArray(s.log)&&(s.backup==null||isKey(s.backup))&&
   Object.entries(s.log).every(([k,d])=>isKey(k)&&d&&typeof d==='object'&&Object.values(d).every(v=>typeof v==='number'&&v>=0&&isFinite(v)));
@@ -174,7 +181,10 @@ function read(k,n){
   }
   setDay(k,{b:Object.keys(b).length?b:null});
 }
-const chap=b=>{let n=b.base;for(const k in S.days)n+=S.days[k].b?.[b.id]||0;return n};
+/* lm = id en Lumen, lp = % y lc = capítulos terminados según Lumen. */
+const chap=b=>{if(b.lm)return b.lc||0;let n=b.base;for(const k in S.days)n+=S.days[k].b?.[b.id]||0;return n};
+/* Porcentaje leído; null si falta el total de capítulos. */
+const pct=b=>b.end?100:b.lm?b.lp||0:b.total?Math.min(100,Math.floor(chap(b)/b.total*100)):null;
 const book=id=>S.books.find(b=>b.id===id);
 const skipsLeft=k=>SKIPS-Object.keys(S.days).filter(d=>d.slice(0,7)===k.slice(0,7)&&S.days[d].skip).length;
 
@@ -218,8 +228,13 @@ function earned(){
 let tab='hoy',week=null;
 let filter=null,sel=null,year=null,graphX=null;
 const thisYear=()=>Math.max(2027,new Date().getFullYear());
-const ICO={gear:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>',l:'<path d="M15 6l-6 6 6 6"/>',r:'<path d="M9 6l6 6-6 6"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',ck:'<path d="M5 12.5l4.5 4.5L19 7"/>'};
+const ICO={gear:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>',l:'<path d="M15 6l-6 6 6 6"/>',r:'<path d="M9 6l6 6-6 6"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',ck:'<path d="M5 12.5l4.5 4.5L19 7"/>',book:'<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12"/>'};
 const svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICO[n]}</svg>`;
+const cover=c=>`<span class="cov">${svg('book')}${c?`<img src="https://covers.openlibrary.org/b/id/${c}-M.jpg" alt="" loading="lazy">`:''}</span>`;
+function bookRow(b,tag){
+  const p=pct(b);
+  return `<button class="bk" data-book="${b.id}">${cover(b.cover)}<span><b style="font-weight:600">${esc(b.title)}</b>${tag&&b.id===S.cur?'<br><span class="sm" style="color:var(--l4)">Leyendo ahora</span>':''}<span class="row mute sm"><span>${b.end?'Terminado':b.lm?(b.total?num(chap(b))+' de '+pl(b.total,'capítulo','capítulos')+' · ':'')+'Lumen':'Cap. '+num(chap(b))+(b.total?' de '+num(b.total):' · agrega el total para ver el %')}</span>${p==null?'':`<b style="color:var(--ink)">${p}%</b>`}</span>${p==null?'':`<span class="bar" style="display:block"><i class="${p===100?'full':''}" style="width:${p}%"></i></span>`}</span></button>`;
+}
 const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
 const iPhone=/iPhone|iPad/.test(navigator.userAgent);
 
@@ -270,7 +285,7 @@ function vHoy(){
     const v=get(x,k),ok=v>=x.goal;
     if(x.week){const n=weekN(k),lbl=monday(k)===monday(now)?'esta semana':'esa semana';
       return `<div class="hab"><div class="row"><div class="n"><b>${x.name}</b><span>${n} de ${x.week} días ${lbl}</span>${v?`<br><button class="sm" style="color:var(--l4);min-height:32px" data-act="ejercicio">${esc([info(k).ex,info(k).min&&num(info(k).min)+' min'].filter(Boolean).join(' · ')||'Agregar tipo y tiempo')}</button>`:''}</div><div class="st"><button data-tog="${x.id}" class="${v?'ok':''}" style="width:98px" aria-pressed="${!!v}" aria-label="Ejercicio hecho">${v?svg('ck'):'Marcar'}</button></div></div><div class="bar"><i class="${n>=x.week?'full':''}" style="width:${Math.min(1,n/x.week)*100}%"></i></div></div>`}
-    return `<div class="hab"><div class="row"><button class="n" data-edit="${x.id}" aria-label="${x.name}: escribir cantidad"><b>${x.name}</b><span>${num(v)} de ${num(x.goal)} ${x.unit}${x.id==='leer'&&book(S.cur)?' · '+esc(book(S.cur).title):''}</span></button><div class="st"><button data-inc="${x.id}" data-n="-1" aria-label="Quitar ${num(x.step)} ${x.unit}" ${v?'':'disabled'}>${svg('minus')}</button><button data-inc="${x.id}" data-n="1" class="${ok?'ok':''}" aria-label="Sumar ${num(x.step)} ${x.unit}">${svg('plus')}</button></div></div><div class="bar"><i class="${ok?'full':''}" style="width:${frac(x,k)*100}%"></i></div></div>`}).join('');
+    return `<div class="hab"><div class="row"><button class="n" data-edit="${x.id}" aria-label="${x.name}: escribir cantidad"><b>${x.name}</b><span>${num(v)} de ${num(x.goal)} ${x.unit}</span></button><div class="st"><button data-inc="${x.id}" data-n="-1" aria-label="Quitar ${num(x.step)} ${x.unit}" ${v?'':'disabled'}>${svg('minus')}</button><button data-inc="${x.id}" data-n="1" class="${ok?'ok':''}" aria-label="Sumar ${num(x.step)} ${x.unit}">${svg('plus')}</button></div></div><div class="bar"><i class="${ok?'full':''}" style="width:${frac(x,k)*100}%"></i></div>${x.id!=='leer'?'':book(S.cur)?bookRow(book(S.cur)):'<button class="sm" style="color:var(--l4);min-height:40px" data-act="libro">Buscar el libro que lees</button>'}</div>`}).join('');
   const i=info(k),t=[i.skip&&'Comodín',i.mood!=null&&MOOD[i.mood],i.sleep&&num(i.sleep)+' h',i.kg&&num(i.kg)+' kg',i.note].filter(Boolean).join(' · ');
   h+=`<button class="hab row" style="width:100%;padding-right:16px;text-align:left" data-act="dia"><span><b style="font-weight:600">¿Cómo estuvo el día?</b><br><span class="mute" style="font-size:15px;overflow-wrap:anywhere">${esc(t)||'Ánimo, sueño y nota'}</span></span><span class="mute" style="flex:none;width:20px">${svg('r')}</span></button>`;
   $('#app').innerHTML=h;
@@ -335,7 +350,7 @@ function vRes(){
   const tot=[[num(yearSum(H[0],y)),'litros de agua'],[num(yearSum(EX,y)),'días de ejercicio'+(min?' · '+num(Math.round(min/6)/10)+' h':'')],[num(yearSum(H[2],y)),'capítulos'],[num(yearSum(H[3],y)),'pasos']];
   h+=card('Tu '+y,`<div class="tot">${tot.map(t=>`<div><b>${t[0]}</b><span class="mute sm">${t[1]}</span></div>`).join('')}</div><button class="btn alt" data-act="imagen">Ver mi imagen de ${y}</button>`);
   h+=card('Logros',earned().map(a=>`<div class="li"><span class="${a.ok?'':'mute'}">${a.n}</span>${a.ok?`<span style="color:var(--l4);width:22px;height:22px">${svg('ck')}</span>`:`<span class="mute sm">${a.p}</span>`}</div>`).join(''));
-  h+=card('Libros',(S.books.map(b=>`<button class="li" data-book="${b.id}"><span>${esc(b.title)}${b.id===S.cur?'<br><span class="sm" style="color:var(--l4)">Leyendo ahora</span>':''}</span><span class="mute sm">${b.end?'Terminado':'Cap. '+num(chap(b))+(b.total?' de '+num(b.total):'')}</span></button>`).join('')||'<p class="mute sm" style="margin-top:6px">Agrega el libro que lees y sus capítulos se suman solos.</p>')+'<button class="btn alt" data-act="libro">Agregar libro</button>');
+  h+=card('Libros',(S.books.map(b=>bookRow(b,1)).join('')||'<p class="mute sm" style="margin-top:6px">Agrega el libro que lees y sus capítulos se suman solos.</p>')+'<button class="btn alt" data-act="libro">Agregar libro</button>');
   h+=card('Peso y músculo',bodyCard());
   const cl=clues();let b='';
   b+=cl.map(c=>`<p style="margin-top:10px">${c}</p>`).join('')+(cl.length?'<p class="mute sm" style="margin-top:8px">Es una pista, no una causa segura.</p>':'<p class="mute sm" style="margin-top:8px">Anota tu ánimo y sueño unas semanas y aquí verás si se relacionan con tus metas.</p>');
@@ -406,27 +421,132 @@ function exSheet(){
   sheet(`<h2>Ejercicio</h2><label>¿Qué hiciste?</label>${pick('ex',TYPES,v)}<label>Minutos<input class="f" name="min" inputmode="numeric" placeholder="45" value="${dec(i.min)}"></label><button class="btn" style="margin-top:20px">Guardar</button>${CLOSE}`,()=>{
     const m=readNum('min',0,1440,'Minutos');if(m==null)return;setDay(k,{ex:TYPES[picked()]??null,min:m||null});save();dlg.close();render()});
 }
-function bookSheet(id){
-  const b=book(id);
-  sheet(`<h2>${b?'Editar libro':'Nuevo libro'}</h2><label>Título<input class="f" name="title" maxlength="80" value="${esc(b?.title)}"></label><div class="two"><label>Voy en el capítulo<input class="f" name="ch" inputmode="numeric" placeholder="0" value="${b?chap(b):''}"></label><label>Total (opcional)<input class="f" name="total" inputmode="numeric" placeholder="24" value="${b?.total||''}"></label></div><button class="btn" style="margin-top:20px">Guardar</button>
+/* Busca en Open Library (catálogo público, sin cuenta). Solo se envía lo que escribes en el buscador. */
+function findSheet(){
+  let run=0;
+  sheet(`<h2>Buscar libro</h2><label>Título o autor<input class="f" name="q" type="search" enterkeyhint="search" maxlength="100" autocomplete="off"></label><button class="btn">Buscar</button><div id="res" role="status" style="margin-top:12px"></div><button type="button" class="btn alt" id="manual">Escribirlo a mano</button>${CLOSE}`,async()=>{
+    const q=dlg.querySelector('[name=q]').value.trim(),res=$('#res'),me=++run,msg=t=>{res.innerHTML=`<p class="mute sm">${t}</p>`};
+    if(q.length<2)return toast('Escribe el título o el autor');
+    msg('Buscando…');let l;
+    try{
+      const r=await fetch('https://openlibrary.org/search.json?limit=8&lang=es&fields=title,author_name,cover_i,editions,editions.title,editions.cover_i&q='+encodeURIComponent(q),{signal:AbortSignal.timeout?.(15000),referrerPolicy:'no-referrer'});
+      if(!r.ok)throw 0;
+      l=(await r.json()).docs.map(d=>{const e=d.editions?.docs?.[0]||{},c=e.cover_i||d.cover_i;return{title:String(e.title||d.title||'').trim().slice(0,80),author:String(d.author_name?.[0]||'').slice(0,80),cover:isN(c)?c:undefined}}).filter(x=>x.title);
+    }catch(e){if(me===run)msg('No se pudo buscar. Revisa tu conexión o escríbelo a mano.');return}
+    if(me!==run||!res.isConnected)return;
+    if(!l.length)return msg('No encontré ese libro. Prueba con menos palabras o escríbelo a mano.');
+    res.innerHTML=l.map((x,i)=>`<button type="button" class="bk" data-r="${i}">${cover(x.cover)}<span><b style="font-weight:600">${esc(x.title)}</b><br><span class="mute sm">${esc(x.author)||'Autor desconocido'}</span></span></button>`).join('');
+    res.querySelectorAll('[data-r]').forEach(z=>z.addEventListener('click',()=>bookSheet(null,l[z.dataset.r])));
+  });
+  const i=dlg.querySelector('[name=q]');i.focus();
+  $('#manual').addEventListener('click',()=>bookSheet(null,{title:i.value.trim().slice(0,80)}));
+}
+function bookSheet(id,pre){
+  const b=book(id),o=b||pre||{};if(b?.lm)return lumenBook(b);
+  sheet(`<h2>${b?'Editar libro':'Nuevo libro'}</h2>${o.author||o.cover?`<div class="bk">${cover(o.cover)}<span class="mute">${esc(o.author)}</span></div>`:''}<label>Título<input class="f" name="title" maxlength="80" value="${esc(o.title)}"></label><div class="two"><label>Último capítulo leído<input class="f" name="ch" inputmode="numeric" placeholder="0" value="${b?chap(b):''}"></label><label>Total de capítulos<input class="f" name="total" inputmode="numeric" placeholder="24" value="${b?.total||''}"></label></div><p class="mute sm" id="pc" role="status"></p>${b?'<p class="mute sm">Para sumar lo que leíste hoy, usa el + de la pantalla Hoy. Aquí solo corriges en cuál vas.</p>':''}<button class="btn" style="margin-top:20px">Guardar</button>
   ${b?(b.id!==S.cur?'<button type="button" class="btn alt" data-b="cur">Leer este ahora</button>':'')+(b.end?'':'<button type="button" class="btn alt" data-b="end">Marcar terminado</button>')+'<button type="button" class="btn txt" data-b="del">Eliminar libro</button>':''}${CLOSE}`,()=>{
     const t=dlg.querySelector('[name=title]').value.trim(),c=readNum('ch',0,9999,'Capítulo'),n=readNum('total',0,9999,'Total');if(c==null||n==null)return;if(!t)return toast('Escribe el título');
+    if(c%1||n%1)return toast('Escribe capítulos enteros');if(n&&c>n)return toast(`El libro tiene ${num(n)} capítulos`);
     if(b){const seen=chap(b)-b.base;if(c<seen)return toast(`Ya registraste ${num(seen)} capítulos de este libro`);Object.assign(b,{title:t,total:n,base:c-seen})}
-    else{const x={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:t,total:n,base:c,end:null};S.books.unshift(x);S.cur=x.id}
+    else{const x={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:t,total:n,base:c,end:null};if(o.author)x.author=o.author;if(o.cover)x.cover=o.cover;S.books.unshift(x);S.cur=x.id}
     save();dlg.close();render();
   });
+  const live=()=>{const v=n=>+dlg.querySelector(`[name=${n}]`).value,c=v('ch'),n=v('total');$('#pc').textContent=n>0&&c>=0&&c<=n?`Llevas el ${Math.floor(c/n*100)}% del libro.`:'Pon el total (viene en el índice) para ver tu porcentaje.'};
+  dlg.querySelectorAll('[name=ch],[name=total]').forEach(x=>x.addEventListener('input',live));live();
+  bookActs(b);
+}
+function bookActs(b){
   dlg.querySelectorAll('[data-b]').forEach(x=>x.addEventListener('click',()=>{
     const a=x.dataset.b,fin=()=>{save();dlg.close();render()};
     if(a==='cur'){S.cur=b.id;b.end=null;fin()}
     if(a==='end'){b.end=today();if(S.cur===b.id)S.cur=null;fin();toast('¡Libro terminado!')}
     if(a==='del')sheet('<h2>¿Eliminar este libro?</h2><p class="mute">Los capítulos que marcaste siguen contando en tu calendario.</p><button class="btn">Eliminar</button><button type="button" class="btn txt" data-act="cerrar">Cancelar</button>',()=>{
-      S.books=S.books.filter(z=>z!==b);if(S.cur===b.id)S.cur=null;for(const k in S.days)if(S.days[k].b?.[b.id]){const m={...S.days[k].b};delete m[b.id];setDay(k,{b:Object.keys(m).length?m:null})}fin()});
+      if(b.lm&&L)L.hide=[...L.hide||[],b.lm],saveL();S.books=S.books.filter(z=>z!==b);if(S.cur===b.id)S.cur=null;for(const k in S.days)if(S.days[k].b?.[b.id]){const m={...S.days[k].b};delete m[b.id];setDay(k,{b:Object.keys(m).length?m:null})}fin()});
   }));
+}
+function lumenBook(b){
+  sheet(`<h2>${esc(b.title)}</h2><p class="mute">${esc(b.author)}</p><p><b>${pct(b)}%</b>${b.total?` · ${num(chap(b))} de ${pl(b.total,'capítulo terminado','capítulos terminados')}`:''}</p><p class="mute sm">Lumen actualiza este libro. No necesitas usar el + cuando leas ahí.</p>
+  ${b.id!==S.cur?'<button type="button" class="btn alt" data-b="cur">Leer este ahora</button>':''}${b.end?'':'<button type="button" class="btn alt" data-b="end">Marcar terminado</button>'}<button type="button" class="btn txt" data-b="del">Eliminar libro</button>${CLOSE}`);
+  bookActs(b);
+}
+
+/* Lumen: lee tu avance de un gist secreto. Llega cifrado y se abre aquí con la clave del código.
+   La conexión se guarda aparte para que la clave no vaya en las copias. */
+const LKEY='metas-lumen';
+let L=null,lBusy=false,lErr='',lTry=0;
+try{const x=JSON.parse(localStorage.getItem(LKEY));if(x&&isS(x.gist)&&isS(x.key))L=x}catch(e){}
+function saveL(){try{L?localStorage.setItem(LKEY,JSON.stringify(L)):localStorage.removeItem(LKEY)}catch(e){}}
+const lCode=t=>{const m=/(?:^|#lumen=)([0-9a-f]{20,40})\.([\w-]{43})$/.exec(String(t).trim());return m&&{gist:m[1],key:m[2]}};
+const b64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function lOpen(key,x){
+  const k=await crypto.subtle.importKey('raw',b64(key),'AES-GCM',false,['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(x.iv)},k,b64(x.ct))));
+}
+async function lSync(force){
+  if(!L||lBusy||(!force&&Date.now()-lTry<12e4))return;
+  lBusy=true;lTry=Date.now();lErr='';const me=L;
+  try{
+    let r;try{r=await fetch('https://api.github.com/gists/'+me.gist,{cache:'no-cache',referrerPolicy:'no-referrer',headers:{Accept:'application/vnd.github+json'},signal:AbortSignal.timeout?.(15000)})}catch(e){throw Error('Sin conexión.')}
+    if(r.status===404)throw Error('Lumen ya no comparte tu avance. Vuelve a conectarlo.');
+    if(r.status===403||r.status===429)throw Error('GitHub pide esperar un rato. Se intentará de nuevo.');
+    if(!r.ok)throw Error('GitHub respondió con el error '+r.status+'.');
+    let d;try{d=await lOpen(me.key,JSON.parse((await r.json()).files['metas.json'].content))}catch(e){throw Error('No se pudo abrir lo que envió Lumen. Vuelve a conectarlo.')}
+    if(L!==me)return;
+    lApply(d);L.at=isN(d.updatedAt)?d.updatedAt:null;saveL();save();render();
+  }catch(e){lErr=e.message}
+  finally{lBusy=false;if($('#lst'))$('#lst').textContent=lState()}
+}
+const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+/* Se puede repetir sin duplicar: por día y libro queda el mayor entre lo marcado a mano y lo de Lumen. */
+function lApply(d){
+  if(!isO(d)||d.v!==1||!Array.isArray(d.books)||!isO(d.days))throw Error('Actualiza Metas: Lumen envió un formato nuevo.');
+  const ids={},hide=L.hide||[];
+  const list=d.books.filter(x=>isO(x)&&isS(x.id)&&isS(x.title)&&x.title.trim()&&isN(x.percent)&&isN(x.readAt)&&!hide.includes(x.id)).sort((a,b)=>a.readAt-b.readAt);
+  for(const x of list){
+    let b=S.books.find(z=>z.lm===x.id)||S.books.find(z=>plain(z.title)===plain(x.title)&&!list.some(y=>y.id===z.lm));
+    if(!b){b={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:x.title.trim().slice(0,80),total:0,base:0,end:null};S.books.unshift(b)}
+    b.lm=x.id;b.lp=Math.min(100,Math.floor(x.percent));
+    if(isS(x.author)&&x.author)b.author=x.author.slice(0,80);
+    if(isN(x.total)&&isN(x.done)){b.total=x.total;b.lc=Math.min(x.done,x.total)}else{b.total=0;delete b.lc}
+    if(x.finished===true&&!b.end)b.end=key(new Date(x.readAt));
+    ids[x.id]=b;
+  }
+  /* El libro actual cambia solo si leíste en Lumen después de la última vez. */
+  const n=list.at(-1);
+  if(n&&n.readAt>(L.read||0)){L.read=n.readAt;const b=ids[n.id];if(!b.end)S.cur=b.id;else if(S.cur===b.id)S.cur=null}
+  const h=by('leer'),lim=add(today(),1);
+  for(const[k,m]of Object.entries(d.days)){
+    if(!isKey(k)||k>lim||!isO(m))continue;
+    for(const[i,c]of Object.entries(m)){
+      const b=ids[i],was=b&&info(k).b?.[b.id]||0;if(!b||!Number.isInteger(c)||c<=was||c>h.max)continue;
+      setDay(k,{b:{...info(k).b,[b.id]:c}});
+      S.log[k]={...S.log[k],leer:Math.min(h.max,get(h,k)+c-was)};
+    }
+  }
+}
+const lState=()=>lErr||(lBusy?'Actualizando…':L?.at?'Lumen envió tu avance el '+shortD(key(new Date(L.at)))+' a las '+p2(new Date(L.at).getHours())+':'+p2(new Date(L.at).getMinutes())+'.':'Aún no llega nada de Lumen.');
+async function lConnect(c){L={...c};lTry=0;saveL();lumenSheet();await lSync(true);if(!lErr)toast('Lumen conectado')}
+function lumenSheet(){
+  if(L){
+    sheet(`<h2>Lumen</h2><p class="mute">Tu libro, el porcentaje y los capítulos de cada día llegan al abrir Metas.</p><p class="sm" id="lst" role="status">${esc(lState())}</p><button class="btn">Actualizar ahora</button><button type="button" class="btn txt" id="loff">Desconectar</button>${CLOSE}`,async()=>{const p=lSync(true);$('#lst').textContent=lState();await p});
+    $('#loff').addEventListener('click',()=>{L=null;lErr='';saveL();dlg.close();toast('Lumen desconectado')});
+  }else sheet(`<h2>Conectar Lumen</h2><p class="mute">En Lumen abre Settings → Metas → Show code. Escanéalo con la cámara, copia el código y pégalo aquí.</p><label>Código<input class="f" name="code" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="btn" style="margin-top:20px">Conectar</button>${CLOSE}`,()=>{
+    const c=lCode(dlg.querySelector('[name=code]').value);if(!c)return toast('Ese código no es válido');lConnect(c)});
+}
+/* El QR abre esta página. En el iPhone, Safari y la app instalada no comparten datos: hay que pasar el código. */
+function lFromLink(){
+  const c=lCode(location.hash);if(!location.hash.startsWith('#lumen='))return;
+  history.replaceState(null,'',location.pathname+location.search);
+  if(!c)return toast('Ese código de Lumen no es válido');
+  if(iPhone&&!standalone()){
+    sheet(`<h2>Conectar Lumen</h2><p>1. Toca “Copiar código”.</p><p>2. Abre Metas desde su ícono.</p><p>3. Ve a Ajustes → Lumen y pégalo.</p><button class="btn">Copiar código</button>${CLOSE}`,async()=>{
+      try{await navigator.clipboard.writeText(c.gist+'.'+c.key);toast('Código copiado')}catch(e){toast('No se pudo copiar')}});
+  }else sheet(`<h2>¿Conectar Lumen?</h2><p class="mute">Metas mostrará el avance que comparte este código. Úsalo solo si lo sacaste de tu Lumen.</p><button class="btn">Conectar</button>${CLOSE}`,()=>lConnect(c));
 }
 function settings(){
   const n=S.backup?gap(S.backup,today()):null;
   sheet(`<h2>Ajustes</h2><p class="mute sm">Tus registros están solo en este dispositivo. Si borras la app, se pierden. Guarda una copia cada mes.</p><p>Última copia: <b>${n==null?'nunca':n<=0?'hoy':'hace '+pl(n,'día','días')}</b></p>
-  <button type="button" class="btn" data-act="copia">Guardar una copia</button><button type="button" class="btn alt" data-act="restaurar">Restaurar una copia</button>
+  <button type="button" class="btn" data-act="copia">Guardar una copia</button><button type="button" class="btn alt" data-act="restaurar">Restaurar una copia</button><button type="button" class="btn alt" data-act="lumen">Lumen: ${L?'conectado':'conectar'}</button>
   <p class="mute sm" style="margin-top:18px"><b>El color:</b> el verde más claro es un día con agua, lectura y pasos completos. El ejercicio suma cuando lo haces, y descansar no resta. Las rayas son días con comodín: tienes 2 por mes.</p>
   <p class="mute sm"><b>Los pasos:</b> cópialos de la app Salud. Una app web no puede leerlos sola.</p>${CLOSE}`);
 }
@@ -446,7 +566,9 @@ $('#file').addEventListener('change',async e=>{
 let tt;function toast(m){const t=TOAST;(dlg.open?dlg:document.body).append(t);t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
 
 /* Eventos */
-const ACT={pesar:()=>weighSheet(),pesajes:()=>{allW=!allW;render()},dia:daySheet,ejercicio:exSheet,imagen:yearImage,libro:()=>bookSheet(),semana:()=>{tab='res';week=null;render();scrollTo(0,0)},salvar:()=>{const y=add(today(),-1);if(skipsLeft(y)>0){setDay(y,{skip:true});save();render();toast('Racha protegida')}},ajustes:settings,copia:backup,restaurar:()=>$('#file').click(),cerrar:()=>dlg.close(),hoy:()=>{sel=null;year=null;graphX=null;$('.scroll')?.remove();render()}};
+/* Sin conexión o sin portada: queda el ícono. */
+document.addEventListener('error',e=>{if(e.target.matches?.('.cov img'))e.target.remove()},true);
+const ACT={pesar:()=>weighSheet(),pesajes:()=>{allW=!allW;render()},dia:daySheet,ejercicio:exSheet,imagen:yearImage,libro:findSheet,lumen:lumenSheet,semana:()=>{tab='res';week=null;render();scrollTo(0,0)},salvar:()=>{const y=add(today(),-1);if(skipsLeft(y)>0){setDay(y,{skip:true});save();render();toast('Racha protegida')}},ajustes:settings,copia:backup,restaurar:()=>$('#file').click(),cerrar:()=>dlg.close(),hoy:()=>{sel=null;year=null;graphX=null;$('.scroll')?.remove();render()}};
 const by=id=>H.find(h=>h.id===id);
 document.addEventListener('submit',e=>{e.preventDefault();submit?.()});
 dlg.addEventListener('close',()=>{if(!dlg.open){document.body.append(TOAST);submit=null}});
@@ -467,14 +589,15 @@ document.addEventListener('click',e=>{
   else if(d.edit)edit(by(d.edit));
 });
 let last=today();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&last!==today()){last=today();if(!dlg.open)ACT.hoy()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&last!==today()){last=today();if(!dlg.open)ACT.hoy()}if(!document.hidden)lSync()});
+addEventListener('online',()=>lSync(true));addEventListener('hashchange',lFromLink);
 navigator.storage?.persist?.();
 if('serviceWorker'in navigator&&location.protocol.startsWith('http')){
   /* Al llegar una versión nueva, recarga sola (todo se guarda al instante). */
   if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!dlg.open)location.reload()},{once:true});
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
-render();
+render();lFromLink();lSync();
 </script>
 </body>
 </html>

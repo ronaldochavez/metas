@@ -1,5 +1,5 @@
 // Abre al instante desde la copia local y se actualiza en segundo plano.
-const CACHE = 'metas-app-4';
+const CACHE = 'metas-app-5';
 const FILES = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
