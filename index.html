@@ -120,10 +120,12 @@ nav svg{width:23px;height:23px}nav .on{color:var(--l4)}
 const H=[
   {id:'agua',chip:'Agua',name:'Tomar agua',goal:2.5,step:.25,max:20,unit:'L'},
   {id:'ejercicio',chip:'Ejercicio',name:'Ejercicio',goal:1,week:4,max:1},
-  {id:'leer',chip:'Lectura',name:'Leer 1 capítulo',goal:1,step:1,max:50,unit:'capítulo'},
+  {id:'lectura',chip:'Lectura',name:'Leer 20 minutos',goal:20,step:5,max:600,unit:'min'},
   {id:'pasos',chip:'Pasos',name:'Caminar 10 mil pasos',goal:10000,step:1000,max:200000,unit:'pasos'}
 ];
-const EX=H[1],DAILY=H.filter(h=>!h.week);
+/* Capítulos: se siguen contando, pero ya no son la meta. Hasta CAPDAY un capítulo cumplía el día. */
+const CAPS={id:'leer',max:50},CAPDAY='2027-01-01';
+const EX=H[1],READ=H[2],DAILY=H.filter(h=>!h.week);
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -157,10 +159,13 @@ const valid=s=>!!s&&opt(s.days,o=>isO(o)&&Object.entries(o).every(([k,d])=>isKey
 let S=blank();
 try{const s=JSON.parse(localStorage.getItem(STORE));if(valid(s))S={...blank(),...s}}catch(e){}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){toast('No se pudo guardar en este teléfono')}}
-const get=(h,k)=>S.log[k]?.[h.id]||0;
+/* lumen = minutos que midió Lumen; los marcados a mano van aparte y se suman. */
+const lumenMin=k=>S.log[k]?.lumen||0;
+const get=(h,k)=>(S.log[k]?.[h.id]||0)+(h===READ?lumenMin(k):0);
 function put(h,k,v){
   v=Math.max(0,Math.min(h.max,Math.round(v*100)/100));
-  const bf=earned(),df=v-get(h,k);if(h.id==='leer')read(k,df);if(h.week&&!v)setDay(k,{ex:null,min:null});
+  if(h===READ)v=Math.max(0,v-lumenMin(k));
+  const bf=earned();if(h.week&&!v)setDay(k,{ex:null,min:null});
   const d={...S.log[k]};if(v)d[h.id]=v;else delete d[h.id];
   if(Object.keys(d).length)S.log[k]=d;else delete S.log[k];
   save();render();
@@ -171,16 +176,6 @@ function setDay(k,o){
   const d={...S.days[k],...o};for(const x in d)if(d[x]==null||d[x]===''||d[x]===false)delete d[x];
   if(Object.keys(d).length)S.days[k]=d;else delete S.days[k];
 }
-/* Reparte los capítulos entre libros: suma al actual y resta primero de él. */
-function read(k,n){
-  const b={...info(k).b};
-  if(n>0){if(S.cur)b[S.cur]=(b[S.cur]||0)+n}
-  else{
-    let q=-n-Math.max(0,get(by('leer'),k)-Object.values(b).reduce((a,c)=>a+c,0));
-    for(const id of [S.cur,...Object.keys(b)])if(q>0&&b[id]){const t=Math.min(q,b[id]);b[id]-=t;q-=t;if(!b[id])delete b[id]}
-  }
-  setDay(k,{b:Object.keys(b).length?b:null});
-}
 /* lm = id en Lumen, lp = % y lc = capítulos terminados según Lumen. */
 const chap=b=>{if(b.lm)return b.lc||0;let n=b.base;for(const k in S.days)n+=S.days[k].b?.[b.id]||0;return n};
 /* Porcentaje leído; null si falta el total de capítulos. */
@@ -189,7 +184,7 @@ const book=id=>S.books.find(b=>b.id===id);
 const skipsLeft=k=>SKIPS-Object.keys(S.days).filter(d=>d.slice(0,7)===k.slice(0,7)&&S.days[d].skip).length;
 
 /* Reglas */
-const frac=(h,k)=>Math.min(1,get(h,k)/h.goal);
+const frac=(h,k)=>h===READ&&k<=CAPDAY&&get(CAPS,k)>=1?1:Math.min(1,get(h,k)/h.goal);
 /* Día completo = agua, lectura y pasos. El ejercicio suma cuando lo haces; descansar no resta. */
 function score(k){
   const l=DAILY.map(h=>frac(h,k));if(get(EX,k))l.push(1);
@@ -263,7 +258,7 @@ function rescue(){
 }
 function vHoy(){
   const now=today(),k=sel||now,y=year||thisYear(),f=filter,s=streak(f),avg=monthAvg(f);
-  let tot=0;for(const d in S.log)if(d.startsWith(y+'-')&&(f?get(f,d)>=f.goal:score(d)>=1))tot++;
+  let tot=0;for(const d in S.log)if(d.startsWith(y+'-')&&(f?frac(f,d):score(d))>=1)tot++;
   const old=$('.scroll');if(old)graphX=old.scrollLeft;
   const title=f?.week?pl(tot,'día de ejercicio','días de ejercicio'):f?pl(tot,'día cumplido','días cumplidos'):pl(tot,'día completo','días completos');
   let h=`<div class="row"><div><h1>${title}</h1><p class="mute">en ${y}</p></div><button class="icon" data-act="ajustes" aria-label="Ajustes">${svg('gear')}</button></div>`;
@@ -282,10 +277,10 @@ function vHoy(){
   h+=`<div class="stats"><div><b>${pl(s.run,...u)}</b><span class="mute sm">Racha</span></div><div><b>${pl(s.best,...u)}</b><span class="mute sm">Mejor racha</span></div><div><b>${f?.week?weekN(now)+' de '+EX.week:avg==null?'—':Math.floor(avg*100+1e-9)+'%'}</b><span class="mute sm">${f?.week?'Esta semana':'Este mes'}</span></div></div>`;
   h+=`<div class="row day"><div><h2>${k===now?'Hoy':k===add(now,-1)?'Ayer':cap(long(k))}</h2>${k>=add(now,-1)?`<span class="mute sm">${long(k)}</span>`:'<button class="sm" style="color:var(--l4);min-height:32px" data-act="hoy">Volver a hoy</button>'}</div><div style="display:flex"><button class="icon" data-day="${add(k,-1)}" aria-label="Día anterior" ${k<=range(2027)[0]?'disabled':''}>${svg('l')}</button><button class="icon" data-day="${add(k,1)}" aria-label="Día siguiente" ${k>=now?'disabled':''}>${svg('r')}</button></div></div>`;
   h+=H.map(x=>{
-    const v=get(x,k),ok=v>=x.goal;
+    const v=get(x,k),ok=frac(x,k)>=1,lu=x===READ?lumenMin(k):0;
     if(x.week){const n=weekN(k),lbl=monday(k)===monday(now)?'esta semana':'esa semana';
       return `<div class="hab"><div class="row"><div class="n"><b>${x.name}</b><span>${n} de ${x.week} días ${lbl}</span>${v?`<br><button class="sm" style="color:var(--l4);min-height:32px" data-act="ejercicio">${esc([info(k).ex,info(k).min&&num(info(k).min)+' min'].filter(Boolean).join(' · ')||'Agregar tipo y tiempo')}</button>`:''}</div><div class="st"><button data-tog="${x.id}" class="${v?'ok':''}" style="width:98px" aria-pressed="${!!v}" aria-label="Ejercicio hecho">${v?svg('ck'):'Marcar'}</button></div></div><div class="bar"><i class="${n>=x.week?'full':''}" style="width:${Math.min(1,n/x.week)*100}%"></i></div></div>`}
-    return `<div class="hab"><div class="row"><button class="n" data-edit="${x.id}" aria-label="${x.name}: escribir cantidad"><b>${x.name}</b><span>${num(v)} de ${num(x.goal)} ${x.unit}</span></button><div class="st"><button data-inc="${x.id}" data-n="-1" aria-label="Quitar ${num(x.step)} ${x.unit}" ${v?'':'disabled'}>${svg('minus')}</button><button data-inc="${x.id}" data-n="1" class="${ok?'ok':''}" aria-label="Sumar ${num(x.step)} ${x.unit}">${svg('plus')}</button></div></div><div class="bar"><i class="${ok?'full':''}" style="width:${frac(x,k)*100}%"></i></div>${x.id!=='leer'?'':book(S.cur)?bookRow(book(S.cur)):'<button class="sm" style="color:var(--l4);min-height:40px" data-act="libro">Buscar el libro que lees</button>'}</div>`}).join('');
+    return `<div class="hab"><div class="row"><button class="n" data-edit="${x.id}" aria-label="${x.name}: escribir cantidad"><b>${x.name}</b><span>${ok&&v<x.goal?pl(get(CAPS,k),'capítulo','capítulos')+(v?' · '+num(v)+' min':''):num(v)+' de '+num(x.goal)+' '+x.unit}${lu?' · '+(lu===v?'Lumen':num(lu)+' en Lumen'):''}</span></button><div class="st"><button data-inc="${x.id}" data-n="-1" aria-label="Quitar ${num(x.step)} ${x.unit}" ${v>lu?'':'disabled'}>${svg('minus')}</button><button data-inc="${x.id}" data-n="1" class="${ok?'ok':''}" aria-label="Sumar ${num(x.step)} ${x.unit}">${svg('plus')}</button></div></div><div class="bar"><i class="${ok?'full':''}" style="width:${frac(x,k)*100}%"></i></div>${x!==READ?'':book(S.cur)?bookRow(book(S.cur)):'<button class="sm" style="color:var(--l4);min-height:40px" data-act="libro">Buscar el libro que lees</button>'}</div>`}).join('');
   const i=info(k),t=[i.skip&&'Comodín',i.mood!=null&&MOOD[i.mood],i.sleep&&num(i.sleep)+' h',i.kg&&num(i.kg)+' kg',i.note].filter(Boolean).join(' · ');
   h+=`<button class="hab row" style="width:100%;padding-right:16px;text-align:left" data-act="dia"><span><b style="font-weight:600">¿Cómo estuvo el día?</b><br><span class="mute" style="font-size:15px;overflow-wrap:anywhere">${esc(t)||'Ánimo, sueño y nota'}</span></span><span class="mute" style="flex:none;width:20px">${svg('r')}</span></button>`;
   $('#app').innerHTML=h;
@@ -304,7 +299,8 @@ function clues(){
   if(a.length>=5&&b.length>=5)out.push(`Tu ánimo promedia <b>${q(a)} de 5</b> en días completos y <b>${q(b)} de 5</b> en los demás.`);
   return out;
 }
-const yearSum=(h,y)=>{let n=0;for(const k in S.log)if(k.startsWith(y+'-'))n+=S.log[k][h.id]||0;return n};
+const yearSum=(h,y)=>{let n=0;for(const k in S.log)if(k.startsWith(y+'-'))n+=get(h,k);return n};
+const hours=y=>num(Math.round(yearSum(READ,y)/6)/10);
 /* Peso y músculo (InBody) */
 const BODY=[{id:'kg',name:'Peso',unit:'kg',min:20,max:400},{id:'smm',name:'Masa muscular',unit:'kg',min:5,max:150},{id:'smi',name:'Índice muscular',unit:'kg/m²',min:3,max:25}];
 const weighs=()=>Object.keys(S.days).filter(k=>BODY.some(b=>S.days[k][b.id])).sort();
@@ -347,10 +343,10 @@ function vRes(){
   h+=[null,...H].map(f=>{const c=nDays(f,w,n),d=c-nDays(f,pw,n);return `<div class="li"><span>${f?f.chip:'<b>Días completos</b>'}</span><span><b>${c}</b> <span class="mute">de ${f?.week||7}</span>${cmp?`<span class="mute sm" style="display:inline-block;width:44px">${d>0?'▲ '+d:d<0?'▼ '+-d:'='}</span>`:''}</span></div>`}).join('');
   h+=(cmp?'<p class="mute sm" style="margin-top:8px">▲▼ frente a los mismos días de la semana anterior.</p>':'')+'</section>';
   let min=0;for(const k in S.days)if(k.startsWith(y+'-'))min+=S.days[k].min||0;
-  const tot=[[num(yearSum(H[0],y)),'litros de agua'],[num(yearSum(EX,y)),'días de ejercicio'+(min?' · '+num(Math.round(min/6)/10)+' h':'')],[num(yearSum(H[2],y)),'capítulos'],[num(yearSum(H[3],y)),'pasos']];
+  const tot=[[num(yearSum(H[0],y)),'litros de agua'],[num(yearSum(EX,y)),'días de ejercicio'+(min?' · '+num(Math.round(min/6)/10)+' h':'')],[hours(y),'horas leyendo'+(yearSum(CAPS,y)?' · '+pl(yearSum(CAPS,y),'capítulo','capítulos'):'')],[num(yearSum(H[3],y)),'pasos']];
   h+=card('Tu '+y,`<div class="tot">${tot.map(t=>`<div><b>${t[0]}</b><span class="mute sm">${t[1]}</span></div>`).join('')}</div><button class="btn alt" data-act="imagen">Ver mi imagen de ${y}</button>`);
   h+=card('Logros',earned().map(a=>`<div class="li"><span class="${a.ok?'':'mute'}">${a.n}</span>${a.ok?`<span style="color:var(--l4);width:22px;height:22px">${svg('ck')}</span>`:`<span class="mute sm">${a.p}</span>`}</div>`).join(''));
-  h+=card('Libros',(S.books.map(b=>bookRow(b,1)).join('')||'<p class="mute sm" style="margin-top:6px">Agrega el libro que lees y sus capítulos se suman solos.</p>')+'<button class="btn alt" data-act="libro">Agregar libro</button>');
+  h+=card('Libros',(S.books.map(b=>bookRow(b,1)).join('')||'<p class="mute sm" style="margin-top:6px">Agrega el libro que lees para ver cuánto llevas.</p>')+'<button class="btn alt" data-act="libro">Agregar libro</button>');
   h+=card('Peso y músculo',bodyCard());
   const cl=clues();let b='';
   b+=cl.map(c=>`<p style="margin-top:10px">${c}</p>`).join('')+(cl.length?'<p class="mute sm" style="margin-top:8px">Es una pista, no una causa segura.</p>':'<p class="mute sm" style="margin-top:8px">Anota tu ánimo y sueño unas semanas y aquí verás si se relacionan con tus metas.</p>');
@@ -370,7 +366,7 @@ function drawYear(y){
     const a=y+'-'+p2(i+1)+'-01',o=dow(a),n=new Date(y,i+1,0).getDate();
     for(let d=0;d<n;d++){const k=add(a,d),q=o+d;g.fillStyle=k>now?'#141a21':L[level(score(k))];g.beginPath();g.rect(x+(q%7)*40,Y+18+Math.floor(q/7)*40,34,34);g.fill()}
   }
-  [[num(yearSum(H[0],y)),'litros de agua'],[num(yearSum(EX,y)),'días de ejercicio'],[num(yearSum(H[2],y)),'capítulos'],[num(yearSum(H[3],y)),'pasos']].forEach((t,i)=>{const x=80+(i%2)*480,Y=1650+Math.floor(i/2)*130;tx(t[0],x,Y,60,'#39d353',700);tx(t[1],x,Y+42,32,'#9aa4af')});
+  [[num(yearSum(H[0],y)),'litros de agua'],[num(yearSum(EX,y)),'días de ejercicio'],[hours(y),'horas leyendo'],[num(yearSum(H[3],y)),'pasos']].forEach((t,i)=>{const x=80+(i%2)*480,Y=1650+Math.floor(i/2)*130;tx(t[0],x,Y,60,'#39d353',700);tx(t[1],x,Y+42,32,'#9aa4af')});
   return c;
 }
 async function deliver(f){
@@ -443,7 +439,7 @@ function findSheet(){
 }
 function bookSheet(id,pre){
   const b=book(id),o=b||pre||{};if(b?.lm)return lumenBook(b);
-  sheet(`<h2>${b?'Editar libro':'Nuevo libro'}</h2>${o.author||o.cover?`<div class="bk">${cover(o.cover)}<span class="mute">${esc(o.author)}</span></div>`:''}<label>Título<input class="f" name="title" maxlength="80" value="${esc(o.title)}"></label><div class="two"><label>Último capítulo leído<input class="f" name="ch" inputmode="numeric" placeholder="0" value="${b?chap(b):''}"></label><label>Total de capítulos<input class="f" name="total" inputmode="numeric" placeholder="24" value="${b?.total||''}"></label></div><p class="mute sm" id="pc" role="status"></p>${b?'<p class="mute sm">Para sumar lo que leíste hoy, usa el + de la pantalla Hoy. Aquí solo corriges en cuál vas.</p>':''}<button class="btn" style="margin-top:20px">Guardar</button>
+  sheet(`<h2>${b?'Editar libro':'Nuevo libro'}</h2>${o.author||o.cover?`<div class="bk">${cover(o.cover)}<span class="mute">${esc(o.author)}</span></div>`:''}<label>Título<input class="f" name="title" maxlength="80" value="${esc(o.title)}"></label><div class="two"><label>Último capítulo leído<input class="f" name="ch" inputmode="numeric" placeholder="0" value="${b?chap(b):''}"></label><label>Total de capítulos<input class="f" name="total" inputmode="numeric" placeholder="24" value="${b?.total||''}"></label></div><p class="mute sm" id="pc" role="status"></p><button class="btn" style="margin-top:20px">Guardar</button>
   ${b?(b.id!==S.cur?'<button type="button" class="btn alt" data-b="cur">Leer este ahora</button>':'')+(b.end?'':'<button type="button" class="btn alt" data-b="end">Marcar terminado</button>')+'<button type="button" class="btn txt" data-b="del">Eliminar libro</button>':''}${CLOSE}`,()=>{
     const t=dlg.querySelector('[name=title]').value.trim(),c=readNum('ch',0,9999,'Capítulo'),n=readNum('total',0,9999,'Total');if(c==null||n==null)return;if(!t)return toast('Escribe el título');
     if(c%1||n%1)return toast('Escribe capítulos enteros');if(n&&c>n)return toast(`El libro tiene ${num(n)} capítulos`);
@@ -514,7 +510,7 @@ function lApply(d){
   /* El libro actual cambia solo si leíste en Lumen después de la última vez. */
   const n=list.at(-1);
   if(n&&n.readAt>(L.read||0)){L.read=n.readAt;const b=ids[n.id];if(!b.end)S.cur=b.id;else if(S.cur===b.id)S.cur=null}
-  const h=by('leer'),lim=add(today(),1);
+  const h=CAPS,lim=add(today(),1),from=first();
   for(const[k,m]of Object.entries(d.days)){
     if(!isKey(k)||k>lim||!isO(m))continue;
     for(const[i,c]of Object.entries(m)){
@@ -523,12 +519,15 @@ function lApply(d){
       S.log[k]={...S.log[k],leer:Math.min(h.max,get(h,k)+c-was)};
     }
   }
+  /* Solo desde tu primer día en Metas, para no mover el inicio de tus rachas. */
+  if(isO(d.minutes))for(const[k,m]of Object.entries(d.minutes))
+    if(isKey(k)&&k>=from&&k<=lim&&Number.isInteger(m)&&m>lumenMin(k)&&m<=1440)S.log[k]={...S.log[k],lumen:m};
 }
 const lState=()=>lErr||(lBusy?'Actualizando…':L?.at?'Lumen envió tu avance el '+shortD(key(new Date(L.at)))+' a las '+p2(new Date(L.at).getHours())+':'+p2(new Date(L.at).getMinutes())+'.':'Aún no llega nada de Lumen.');
 async function lConnect(c){L={...c};lTry=0;saveL();lumenSheet();await lSync(true);if(!lErr)toast('Lumen conectado')}
 function lumenSheet(){
   if(L){
-    sheet(`<h2>Lumen</h2><p class="mute">Tu libro, el porcentaje y los capítulos de cada día llegan al abrir Metas.</p><p class="sm" id="lst" role="status">${esc(lState())}</p><button class="btn">Actualizar ahora</button><button type="button" class="btn txt" id="loff">Desconectar</button>${CLOSE}`,async()=>{const p=lSync(true);$('#lst').textContent=lState();await p});
+    sheet(`<h2>Lumen</h2><p class="mute">Tu libro, el porcentaje y los minutos de cada día llegan al abrir Metas.</p><p class="sm" id="lst" role="status">${esc(lState())}</p><button class="btn">Actualizar ahora</button><button type="button" class="btn txt" id="loff">Desconectar</button>${CLOSE}`,async()=>{const p=lSync(true);$('#lst').textContent=lState();await p});
     $('#loff').addEventListener('click',()=>{L=null;lErr='';saveL();dlg.close();toast('Lumen desconectado')});
   }else sheet(`<h2>Conectar Lumen</h2><p class="mute">En Lumen abre Settings → Metas → Show code. Escanéalo con la cámara, copia el código y pégalo aquí.</p><label>Código<input class="f" name="code" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="btn" style="margin-top:20px">Conectar</button>${CLOSE}`,()=>{
     const c=lCode(dlg.querySelector('[name=code]').value);if(!c)return toast('Ese código no es válido');lConnect(c)});
